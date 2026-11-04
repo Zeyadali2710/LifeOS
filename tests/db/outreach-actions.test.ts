@@ -180,9 +180,9 @@ describe("interests", () => {
   });
 });
 
-async function seedEvent(title: string) {
+async function seedEvent(title: string, startAt = new Date("2026-10-25T08:00:00Z")) {
   const raw: RawEvent = {
-    remoteId: "seed-" + title, title, startAt: new Date("2026-10-25T08:00:00Z"), endAt: null, allDay: false, timeZone: "Australia/Sydney",
+    remoteId: "seed-" + title, title, startAt, endAt: null, allDay: false, timeZone: "Australia/Sydney",
     location: "Sydney NSW", lat: null, lng: null, online: false, organizer: null, priceText: null, url: "https://example.com/" + encodeURIComponent(title), description: "", categories: [],
   };
   await upsertEvents(h(), { id: "seed", kind: "ics" }, [raw], false, NOW);
@@ -229,7 +229,8 @@ describe("project change rescoring (D-14)", () => {
   });
 
   it("an owner project write triggers a rescore", async () => {
-    await seedEvent("Gammaware launch party");
+    // The action rescores with the real clock, which skips past events: seed one in the real future.
+    await seedEvent("Gammaware launch party", new Date(Date.now() + 7 * 864e5));
     const p = await createProject(h(), { name: "Alpha" }, NOW);
     if (!p.ok) throw new Error();
     expect(await updateProjectAction(p.project.id, { name: "Gammaware" })).toMatchObject({ ok: true });
