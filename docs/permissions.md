@@ -4,7 +4,7 @@
 |---|---|---|
 | `READ` | Runs automatically | Read GitHub, list calendar events, search notes |
 | `PREPARE` | Runs automatically; produces a draft, nothing leaves LifeOS | Draft LinkedIn post, draft email reply, propose schedule |
-| `APPROVE` | Requires owner approval per action (default) | Publish post, send email, create/edit external calendar event |
+| `APPROVE` | Requires owner approval per action (default) | Publish post, send email, edit external calendar event |
 | `EXECUTE` | Runs automatically **only** when a rule allows it | e.g. "auto-accept calendar holds from myself" |
 | `HIGH_RISK` | Always requires explicit approval; cannot be lowered by config | Delete data, financial transactions, account/security changes |
 
@@ -48,10 +48,11 @@ Only the Finance agent has these tools. The orchestrator reaches them by delegat
 | Tool | Tier |
 |---|---|
 | `calendar.list_events`, `calendar.find_free_slots`, `calendar.detect_conflicts`, `tasks.list` | READ |
-| `calendar.create_event`, `calendar.update_event` | APPROVE |
+| `calendar.create_event` | EXECUTE (owner request: "plan my calendar" adds events without per-event approval) |
+| `calendar.update_event` | APPROVE |
 | `calendar.delete_event` | HIGH_RISK (floor; no override lowers it) |
 
-Per ORG-02: owner UI writes run directly and are audit-logged (`calendar.event.create` / `.update` / `.delete`). Only agent writes go through approvals. Approvals are per kind with locked fields (calendar, event id, etag, scope, instance start are rebuilt from the DB, model values overwritten) and an etag check at execution; a stale etag is refused. Tasks are READ-only for agents.
+Per ORG-02: owner UI writes run directly and are audit-logged (`calendar.event.create` / `.update` / `.delete`). Agent creates run directly in owner-started chats (one-off events only, no attendees, audited as actor `agent`); the gateway still floors them to APPROVE once the run tree has read third-party content (mail, events, repos, notes) and in automation runs, and a permission override can raise them back to APPROVE. Agent updates and deletes always go through approvals. Approvals are per kind with locked fields (calendar, event id, etag, scope, instance start are rebuilt from the DB, model values overwritten) and an etag check at execution; a stale etag is refused. Tasks are READ-only for agents.
 
 ## Repo content and project tools (Phase 5.1)
 | Tool | Tier |

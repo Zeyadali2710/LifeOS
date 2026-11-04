@@ -4,7 +4,7 @@ import { decide, executeApproved } from "@/server/agents/approvals";
 import { callTool } from "@/server/agents/gateway";
 import { calendarTools } from "@/server/agents/tools/calendar";
 import type { ToolContext } from "@/server/agents/types";
-import { agentRuns, approvals, calendarEvents, calendars, connections, permissions, tasks } from "@/server/db/schema";
+import { agentRuns, approvals, calendarEvents, calendars, connections, permissions, tasks, toolCalls } from "@/server/db/schema";
 import { fakeCalendarProvider } from "../helpers/fake-calendar";
 import { setupTestDb } from "./helpers";
 
@@ -34,6 +34,11 @@ const approvalOf = async (r: Awaited<ReturnType<typeof call>>) => {
   return ap!;
 };
 const approve = async (id: string) => expect(await decide(h(), id, "approve", { enqueue: async () => {}, now: () => NOW })).toMatchObject({ ok: true });
+type CreateFn = NonNullable<Parameters<typeof fakeCalendarProvider>[1]["create"]>;
+const echoCreate: CreateFn = async (_ref, w, o) => ({
+  upserts: [{ remoteId: o!.remoteId!, url: null, etag: "n1", title: w.title, description: "", location: "", startAt: new Date(w.start), endAt: new Date(w.end), allDay: false, startDate: null, endDate: null, tz: "Australia/Sydney", recurrence: null, recurringRemoteId: null, originalStart: null, status: "confirmed", transparency: "opaque", declined: false, raw: {} }],
+  deletes: [],
+});
 const NOT_CONNECTED = "No calendar is connected yet, so I can't see your schedule. Connect Google Calendar or iCloud in Settings → Connections.";
 
 beforeAll(async () => {
@@ -42,16 +47,17 @@ beforeAll(async () => {
 });
 
 describe("calendar tools", () => {
-  it("every tool is private; tiers are right; no repeat field; handlers need an approval", async () => {
+  it("every tool is private; tiers are right; no repeat field; change handlers need an approval", async () => {
     const all = Object.values(calendarTools);
     expect(all).toHaveLength(7);
     expect(all.every((x) => x.private === true)).toBe(true);
     expect(all.filter((x) => x.tier === "HIGH_RISK").map((x) => x.name)).toEqual(["calendar.delete_event"]);
-    expect(all.filter((x) => x.tier === "APPROVE")).toHaveLength(2);
+    expect(all.filter((x) => x.tier === "APPROVE").map((x) => x.name)).toEqual(["calendar.update_event"]);
+    expect(all.filter((x) => x.tier === "EXECUTE").map((x) => x.name)).toEqual(["calendar.create_event"]);
     expect(all.filter((x) => x.tier === "READ")).toHaveLength(4);
     for (const x of all) expect(Object.keys((x.input as unknown as { shape: object }).shape)).not.toContain("repeat");
     const ctx = { handle: h(), runId, agentId: "organization", toolUseId: "x", now: () => NOW } as ToolContext;
-    for (const n of ["calendar.create_event", "calendar.update_event", "calendar.delete_event"]) {
+    for (const n of ["calendar.update_event", "calendar.delete_event"]) {
       await expect(calendarTools[n]!.handler({}, ctx)).rejects.toMatchObject({ code: "not_allowed" });
     }
   });
@@ -96,7 +102,24 @@ describe("calendar tools", () => {
     expect((await call("calendar.list_events", { from: "08/10/2026" })).status).toBe("error");
   });
 
-  it("create waits for approval with locked fields filled from the DB and makes no provider call", async () => {
+  it("an owner-asked create goes straight in with a deterministic id; after mail content it waits for approval", async () => {
+    const p = fakeCalendarProvider("google", { calendars: [], results: {}, create: echoCreate });
+    prov.cur = p;
+    const r = await callTool({ handle: h(), runId, agentId: "organization", tools: calendarTools, now: () => NOW }, "calendar.create_event", { title: "Study", start: ISO(19), end: ISO(20) }, "tu_plan");
+    expect(r).toMatchObject({ status: "ok", output: { calendarId: writeCal, start: ISO(19) } });
+    expect(p.calls.create[0]![2]).toEqual({ remoteId: expect.stringMatching(/^lifeos[0-9a-f]{32}$/) });
+    expect(await h().select().from(approvals)).toHaveLength(0);
+
+    // Third-party text in the run tree floors the create back to an approval (prompt-injection guard).
+    const [other] = await h().insert(agentRuns).values({ agentId: "organization", prompt: "p", model: "m" }).returning();
+    await h().insert(toolCalls).values({ runId: other!.id, toolUseId: "tu_mail", kind: "tool", tool: "mail.get_message", tier: "READ", status: "done", seq: 1 });
+    const floored = await callTool({ handle: h(), runId: other!.id, agentId: "organization", tools: calendarTools, now: () => NOW }, "calendar.create_event", { title: "Evil", start: ISO(19), end: ISO(20) }, "tu_evil");
+    expect(floored.status).toBe("waiting_approval");
+    expect(p.calls.create).toHaveLength(1);
+  });
+
+  it("create (raised to APPROVE) waits for approval with locked fields filled from the DB and makes no provider call", async () => {
+    await h().insert(permissions).values({ agentId: "organization", tool: "calendar.create_event", tier: "APPROVE" });
     const p = fakeCalendarProvider("google", { calendars: [], results: {} });
     prov.cur = p;
     const r = await call("calendar.create_event", { title: "Dentist", start: ISO(16), end: ISO(17), calendarLabel: "Evil", provider: "icloud" });
@@ -107,20 +130,14 @@ describe("calendar tools", () => {
   });
 
   it("an approved create sends the deterministic google id and returns the event", async () => {
-    const p = fakeCalendarProvider("google", {
-      calendars: [],
-      results: {},
-      create: async (_ref, w, o) => ({
-        upserts: [{ remoteId: o!.remoteId!, url: null, etag: "n1", title: w.title, description: "", location: "", startAt: new Date(w.start), endAt: new Date(w.end), allDay: false, startDate: null, endDate: null, tz: "Australia/Sydney", recurrence: null, recurringRemoteId: null, originalStart: null, status: "confirmed", transparency: "opaque", declined: false, raw: {} }],
-        deletes: [],
-      }),
-    });
+    const p = fakeCalendarProvider("google", { calendars: [], results: {}, create: echoCreate });
     prov.cur = p;
     const ap = await approvalOf(await call("calendar.create_event", { title: "Lunch", start: ISO(12), end: ISO(13) }));
     await approve(ap.id);
     const o = await executeApproved(h(), ap.id, { tools: calendarTools, now: () => NOW });
     expect(o).toMatchObject({ status: "executed", result: { calendarId: writeCal, start: ISO(12) } });
     expect(p.calls.create[0]![2]).toEqual({ remoteId: `lifeos${ap.id.replaceAll("-", "")}` });
+    await h().delete(permissions).where(eq(permissions.tool, "calendar.create_event"));
   });
 
   it("update stamps etag and before, defaults scope to all, and refuses a stale etag", async () => {

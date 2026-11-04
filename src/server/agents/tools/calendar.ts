@@ -1,5 +1,8 @@
-// Organization agent tools (D-19): READ tools over the synced calendar/tasks, and event writes that always go through approval.
+// Organization agent tools (D-19): READ tools over the synced calendar/tasks, and event writes. Creating runs directly when
+// the owner asks (planning their calendar); the gateway still floors it to approval after third-party content or in automations.
+// Changes and deletes always go through approval.
 // Everything here is owner-private (Tool.private): it taints the run so free models never see it (D-09).
+import { createHash } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { eventCreatePayload, eventDeletePayload, eventFields, eventUpdatePayload, isTimeZone, timeZone } from "@/lib/event-payload";
@@ -176,10 +179,10 @@ type CreateInput = z.infer<typeof createInput>;
 const createEventTool: Tool<CreateInput, WriteOut> = {
   name: "calendar.create_event",
   label: "Preparing an event",
-  description: "Propose a new, one-off calendar event. start/end are ISO instants with offset (or YYYY-MM-DD with exclusive end when allDay). Needs owner approval.",
+  description: "Add a new, one-off calendar event. start/end are ISO instants with offset (or YYYY-MM-DD with exclusive end when allDay). Usually applied straight away; it may instead wait for owner approval (the result says so).",
   input: createInput,
   output: writeOut,
-  tier: "APPROVE",
+  tier: "EXECUTE",
   sideEffect: true,
   private: true,
   async resolve(i, ctx) {
@@ -194,9 +197,10 @@ const createEventTool: Tool<CreateInput, WriteOut> = {
     return { payload: eventCreatePayload.parse(payload), reason: r ?? null };
   },
   async handler(i, ctx) {
-    needApproval(ctx);
     const p = parseOr(eventCreatePayload, withoutReason(i));
-    const o = await createEvent(ctx.handle, { calendarId: p.calendarId, input: p }, wctx(ctx));
+    // Direct runs have no approval id: key the provider id on the tool call so a retried create adopts the first event (AGT-03).
+    const idKey = ctx.approvalId ?? createHash("sha256").update(`${ctx.runId}:${ctx.toolUseId}`).digest("hex").slice(0, 32);
+    const o = await createEvent(ctx.handle, { calendarId: p.calendarId, input: p, idKey }, wctx(ctx));
     return o.ok ? done(o) : fail(o);
   },
 };
