@@ -5,7 +5,8 @@ import { createDb } from "@/server/db/client";
 import { foodEntries, gymSessions, settings } from "@/server/db/schema";
 
 test.beforeAll(seedHeartbeat);
-const DATE = "2026-01-05"; // day 1 (A heavy) of a program started that Monday
+const DATE = "2026-01-05"; // day 2 (A heavy) of a program started the day before (E heavy)
+const START = "2026-01-04";
 
 async function reset() {
   const conn = createDb(E2E_DB_URL);
@@ -25,7 +26,7 @@ test("gym requires sign-in", async ({ page }) => {
 
 test("program checklist ticks and saves; food logged by hand counts toward the day", async ({ page }) => {
   const conn = createDb(E2E_DB_URL);
-  try { await conn.db.insert(settings).values({ key: "gym.program_start", value: DATE }); } finally { await conn.pool.end(); }
+  try { await conn.db.insert(settings).values({ key: "gym.program_start", value: START }); } finally { await conn.pool.end(); }
   await signIn(page);
   await page.goto(`/gym?date=${DATE}`);
   const list = page.getByRole("region", { name: /Checklist/ });

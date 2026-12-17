@@ -210,7 +210,7 @@ function Program({ data }: { data: GymData }) {
   const { busy, error, run } = useAction();
   const { toast } = useShell();
   return <Section id="gym-program" label="Program" meta="Cut Like Cutler · 12 weeks">
-    <p className={s.meta}>6 cycles of 2 weeks: a heavy week then a moderate week. Each week runs A Legs/Calves, B Chest/Abs, rest, C Back/Calves, D Shoulders/Traps, E Arms/Abs, rest.
+    <p className={s.meta}>6 cycles of 2 weeks: a heavy week then a moderate week. Each week runs E Arms/Abs, A Legs/Calves, rest, B Chest/Abs, C Back/Calves, D Shoulders/Traps, rest.
       {data.start ? ` Started ${longDate(data.start)}.` : " Not started yet."}</p>
     <form className={s.addRow} onSubmit={(e) => {
       e.preventDefault();

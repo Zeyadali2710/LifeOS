@@ -1,14 +1,14 @@
 import { z } from "zod";
 
 // Cut Like Cutler 12-week program (training only; the diet is deliberately left out).
-// 6 cycles × 2 weeks: week 1 heavy, week 2 moderate. Each week: A B rest C D E rest.
+// 6 cycles × 2 weeks: week 1 heavy, week 2 moderate. Each week: E A rest B C D rest (owner's order; the PDF runs A B rest C D E rest).
 export type Split = "A" | "B" | "C" | "D" | "E";
 export type Intensity = "heavy" | "moderate";
 type Row = [name: string, sets: number, reps: [string, string, string, string, string, string]];
 
 export const SPLIT_NAME: Record<Split, string> = { A: "Legs / Calves", B: "Chest / Abs", C: "Back / Calves", D: "Shoulders / Traps", E: "Arms / Abs" };
 export const REST_NOTE: Record<Intensity, string> = { heavy: "Rest 3–4 min between sets", moderate: "Rest 2–3 min between sets" };
-export const WEEK_PATTERN: (Split | null)[] = ["A", "B", null, "C", "D", "E", null];
+export const WEEK_PATTERN: (Split | null)[] = ["E", "A", null, "B", "C", "D", null];
 export const PROGRAM_DAYS = 84;
 
 const same = (r: string[]) => r as Row[2];
