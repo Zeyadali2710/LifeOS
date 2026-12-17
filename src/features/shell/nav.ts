@@ -17,6 +17,7 @@ export const NAV_ITEMS: NavItem[] = [
 export const MORE_ITEMS: NavItem[] = [
   { key: "knowledge", label: "Knowledge", href: "/knowledge", icon: "description" },
   { key: "goals", label: "Goals", href: "/goals", icon: "flag" },
+  { key: "gym", label: "Gym", href: "/gym", icon: "checklist" },
   { key: "briefings", label: "Briefings", href: "/briefings", icon: "event_note" },
   { key: "automations", label: "Automations", href: "/automations", icon: "bolt" },
   { key: "settings", label: "Settings", href: "/settings", icon: "settings", shortcut: "⌘," },

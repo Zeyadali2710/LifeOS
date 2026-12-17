@@ -944,3 +944,28 @@ export const automationRuns = pgTable(
     check("automation_runs_status_chk", sql`${t.status} in ('running','done','failed','skipped')`),
   ],
 );
+
+// ---- Gym (Cut Like Cutler program; dates are Sydney "YYYY-MM-DD") ----
+export const gymSessions = pgTable("gym_sessions", {
+  date: text().primaryKey(),
+  items: jsonb().$type<{ label: string; detail: string; done: boolean }[]>().notNull(),
+  notes: text().notNull().default(""),
+  completedAt: timestamp({ withTimezone: true }),
+  ...timestamps,
+});
+
+export const foodEntries = pgTable(
+  "food_entries",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    date: text().notNull(),
+    description: text().notNull(),
+    calories: integer().notNull(),
+    protein: integer(),
+    carbs: integer(),
+    fat: integer(),
+    photo: text(), // small JPEG data URL
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("food_entries_date_idx").on(t.date)],
+);

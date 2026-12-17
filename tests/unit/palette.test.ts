@@ -11,7 +11,7 @@ describe("buildPalette", () => {
     expect(groups.map((g) => g.label)).toEqual(["Commands", "Jump to"]);
     expect(groups[0]!.items.map((i) => i.label)).toEqual(["New task", "New post", "Import CSV", "Build a briefing now", "Open approvals"]);
     expect(groups[0]!.items[4]!.hint).toBe("0 waiting");
-    expect(groups[1]!.items.map((i) => i.label)).toEqual(["Home", "Agents", "Projects", "Organization", "Outreach", "Socials", "Finances", "Career", "Knowledge", "Goals", "Briefings", "Automations", "Settings"]);
+    expect(groups[1]!.items.map((i) => i.label)).toEqual(["Home", "Agents", "Projects", "Organization", "Outreach", "Socials", "Finances", "Career", "Knowledge", "Goals", "Gym", "Briefings", "Automations", "Settings"]);
     expect(groups[1]!.items[1]!.hint).toBe("Alt+2");
     expect(groups[1]!.items.at(-1)!.hint).toBe("Ctrl+,");
   });
@@ -30,10 +30,10 @@ describe("buildPalette", () => {
 
   it("All caps hit groups at 4; a single scope lists up to 12 and drops commands and the Ask row", () => {
     const data = { ...empty, events: Array.from({ length: 14 }, (_, i) => hit(i)), tasks: [hit(99)], projects: [hit(7)], posts: [hit(5, "Gym post")] };
-    const all = buildPalette("gym", { data });
+    const all = buildPalette("swim", { data });
     expect(all.map((g) => g.label)).toEqual(["Ask", "Projects", "Tasks", "Events", "Posts"]);
     expect(all.find((g) => g.label === "Events")!.items).toHaveLength(4);
-    const events = buildPalette("gym", { data, scope: "events" });
+    const events = buildPalette("swim", { data, scope: "events" });
     expect(events.map((g) => g.label)).toEqual(["Events"]);
     expect(events[0]!.items).toHaveLength(12);
     expect(events[0]!.items[0]!.run).toEqual({ type: "nav", href: "/x0" });

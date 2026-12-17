@@ -21,10 +21,10 @@ export const PAGE_STATES: Record<string, Copy> = {
 /** Which agent's portrait stands in for each route's states. */
 export const STATE_AGENT: Record<string, string> = {
   home: "orchestrator", agents: "orchestrator", approvals: "orchestrator", projects: "projects", organization: "organization", outreach: "outreach", socials: "social",
-  career: "projects", finances: "finance", knowledge: "knowledge", goals: "goals", briefings: "automations", automations: "automations", settings: "orchestrator",
+  career: "projects", finances: "finance", knowledge: "knowledge", goals: "goals", gym: "orchestrator", briefings: "automations", automations: "automations", settings: "orchestrator",
 };
 
 export const ROUTE_TITLE: Record<string, string> = {
   home: "Home", agents: "Agents", approvals: "Approvals", projects: "Projects", organization: "Organization", outreach: "Outreach", socials: "Socials",
-  career: "Career", finances: "Finances", knowledge: "Knowledge", goals: "Goals", briefings: "Briefings", automations: "Automations", settings: "Settings",
+  career: "Career", finances: "Finances", knowledge: "Knowledge", goals: "Goals", gym: "Gym", briefings: "Briefings", automations: "Automations", settings: "Settings",
 };
