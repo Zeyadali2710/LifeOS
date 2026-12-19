@@ -152,5 +152,20 @@ export const foodInput = z.object({
   photo: z.string().max(400_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/, "Unsupported photo.").nullable(),
 });
 export const scheduleInput = z.object({ start: ymd, calendarId: z.uuid({ message: "Pick a calendar." }) });
-export const targetInput = z.number().int().min(800, "Use 800–10,000 kcal.").max(10_000, "Use 800–10,000 kcal.");
+const grams = z.number({ error: "Enter every macro in grams." }).int("Use whole grams.").min(0, "Grams can't be negative.").max(1500, "Use 1,500 g or less."); // fits the suggestion at 10,000 kcal
+export const targetsInput = z.object({
+  calories: z.number({ error: "Use 800–10,000 kcal." }).int("Use 800–10,000 kcal.").min(800, "Use 800–10,000 kcal.").max(10_000, "Use 800–10,000 kcal."),
+  protein: grams, carbs: grams, fat: grams,
+});
+export type Targets = z.infer<typeof targetsInput>;
+export type Macros = Omit<Targets, "calories">;
+
+/** Cutting split: 30% protein (keeps muscle in a deficit), 25% fat, carbs fill the rest to fuel lifting. */
+// ponytail: share of calories, not g/kg; use bodyweight if LifeOS ever stores it.
+export function suggestMacros(calories: number): Macros {
+  const five = (n: number) => Math.round(n / 5) * 5;
+  const protein = five((calories * 0.3) / 4), fat = five((calories * 0.25) / 9);
+  return { protein, fat, carbs: Math.round((calories - protein * 4 - fat * 9) / 4) };
+}
+export const macroCalories = (m: Macros) => m.protein * 4 + m.carbs * 4 + m.fat * 9;
 export type FoodInput = z.infer<typeof foodInput>;

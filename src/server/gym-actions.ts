@@ -3,11 +3,11 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { checklistInput, foodInput, scheduleInput, targetInput } from "@/lib/gym";
+import { checklistInput, foodInput, scheduleInput, targetsInput } from "@/lib/gym";
 import { calendarById } from "./calendar/calendars";
 import { db } from "./db/client";
 import { auditLog, foodEntries, gymSessions, settings } from "./db/schema";
-import { estimateFood, scheduleProgram, START_KEY, unbookProgram, CALENDAR_KEY, TARGET_KEY, type FoodEstimate } from "./gym";
+import { estimateFood, scheduleProgram, START_KEY, unbookProgram, CALENDAR_KEY, MACROS_KEY, TARGET_KEY, type FoodEstimate } from "./gym";
 import { log } from "./log";
 import { requireOwner } from "./session";
 
@@ -66,12 +66,17 @@ export async function deleteFoodAction(id: unknown): Promise<Result> {
   return done();
 }
 
-export async function saveTargetAction(raw: unknown): Promise<Result> {
+export async function saveTargetsAction(raw: unknown): Promise<Result> {
   await requireOwner();
-  const p = targetInput.safeParse(raw);
+  const p = targetsInput.safeParse(raw);
   if (!p.success) return fail(issue(p.error));
-  await db().insert(settings).values({ key: TARGET_KEY, value: p.data }).onConflictDoUpdate({ target: settings.key, set: { value: p.data } });
-  await audit("gym.target", null, { calories: p.data });
+  const { calories, ...macros } = p.data;
+  await db().transaction(async (tx) => {
+    for (const [key, value] of [[TARGET_KEY, calories], [MACROS_KEY, macros]] as const) {
+      await tx.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+    }
+    await tx.insert(auditLog).values({ actor: "owner", action: "gym.target", target: null, metadata: p.data });
+  });
   return done();
 }
 

@@ -36,10 +36,27 @@
 .thumb { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: var(--wash); display: block; }
 .foodText { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .kcal { font-family: var(--font-mono); font-size: var(--text-small); white-space: nowrap; }
+.rings { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; }
+.ringSvg { width: 220px; height: 220px; flex: none; }
+.ringTrack, .ringArc { fill: none; stroke: var(--ring); stroke-width: 13; }
+.ringTrack { opacity: .18; }
+.ringArc { stroke-linecap: round; transition: stroke-dasharray var(--dur-scene) var(--ease-out); }
+.ringCalories { --ring: var(--accent); }
+.ringProtein { --ring: #2a78d6; }
+.ringCarbs { --ring: #c98500; }
+.ringFat { --ring: #8a4fb0; }
+.ringValue { fill: var(--ink); font-family: var(--font-ui); font-size: 20px; font-weight: 600; text-anchor: middle; }
+.ringUnit { fill: var(--ink-2); font-family: var(--font-ui); font-size: 9px; text-anchor: middle; }
+.ringList { list-style: none; margin: 0; padding: 0; flex: 1 1 220px; min-width: 0; }
+.ringList > li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rule-faint); }
+.ringDot { width: 10px; height: 10px; border-radius: 50%; background: var(--ring); flex: none; }
+.ringText { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.targets { display: flex; flex-direction: column; gap: 10px; }
 @media (max-width: 1099.98px) { .layout { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 719.98px) {
   .day { min-height: 52px; padding: 4px; }
   .dayMeta { display: none; }
+  .rings { justify-content: center; }
   .macroRow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .item > label { min-height: 44px; }
 }

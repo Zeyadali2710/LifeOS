@@ -2,9 +2,9 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { addDays, type ChecklistItem } from "@/lib/gym";
+import { addDays, macroCalories, suggestMacros, type ChecklistItem, type Targets } from "@/lib/gym";
 import type { FoodEntry, GymData } from "@/server/gym";
-import { addFoodAction, deleteFoodAction, estimateFoodAction, saveChecklistAction, saveTargetAction, scheduleProgramAction } from "@/server/gym-actions";
+import { addFoodAction, deleteFoodAction, estimateFoodAction, saveChecklistAction, saveTargetsAction, scheduleProgramAction } from "@/server/gym-actions";
 import { useShell } from "@/features/shell/shell-provider";
 import { Button, IconButton } from "@/ui/button";
 import { Checkbox, SelectField, TextArea, TextField } from "@/ui/controls";
@@ -124,6 +124,63 @@ async function shrink(file: File): Promise<string> {
   return c.toDataURL("image/jpeg", 0.72);
 }
 
+const NUTRIENTS = [
+  { key: "calories", label: "Calories", unit: "kcal", ring: s.ringCalories },
+  { key: "protein", label: "Protein", unit: "g", ring: s.ringProtein },
+  { key: "carbs", label: "Carbs", unit: "g", ring: s.ringCarbs },
+  { key: "fat", label: "Fat", unit: "g", ring: s.ringFat },
+] as const;
+
+/** Concentric activity rings (outer to inner: calories, protein, carbs, fat). The list beside them carries every value as text. */
+function Rings({ eaten, targets }: { eaten: Targets; targets: Targets }) {
+  const left = targets.calories - eaten.calories;
+  return <div className={s.rings}>
+    <svg viewBox="0 0 200 200" className={s.ringSvg} aria-hidden>
+      {NUTRIENTS.map((n, i) => {
+        const r = 91 - i * 16;
+        const share = targets[n.key] > 0 ? Math.min(1, eaten[n.key] / targets[n.key]) : 0;
+        return <g key={n.key} className={n.ring}>
+          <circle cx="100" cy="100" r={r} className={s.ringTrack} />
+          {/* A round cap would draw a dot at 0, so an empty ring is the track alone. */}
+          {share > 0 && <circle cx="100" cy="100" r={r} className={s.ringArc} pathLength={100} strokeDasharray={`${share * 100} 100`} transform="rotate(-90 100 100)" />}
+        </g>;
+      })}
+      <text x="100" y="101" className={s.ringValue}>{Math.abs(left)}</text>
+      <text x="100" y="114" className={s.ringUnit}>{left < 0 ? "kcal over" : "kcal left"}</text>
+    </svg>
+    <ul className={s.ringList} aria-label="Daily targets">
+      {NUTRIENTS.map((n) => {
+        const rest = targets[n.key] - eaten[n.key];
+        return <li key={n.key} className={n.ring}>
+          <span className={s.ringDot} aria-hidden />
+          <span className={s.ringText}><strong>{n.label}</strong><span className={s.meta}>{eaten[n.key]} / {targets[n.key]} {n.unit}</span></span>
+          <span className={s.kcal}>{rest > 0 ? `${rest} ${n.unit} left` : rest === 0 ? "✓ Reached" : `${-rest} ${n.unit} over`}</span>
+        </li>;
+      })}
+    </ul>
+  </div>;
+}
+
+function TargetForm({ targets }: { targets: Targets }) {
+  const { busy, error, run } = useAction();
+  const text = (t: Targets) => ({ calories: String(t.calories), protein: String(t.protein), carbs: String(t.carbs), fat: String(t.fat) });
+  const [form, setForm] = useState(text(targets));
+  const values = Object.fromEntries(NUTRIENTS.map((n) => [n.key, num(form[n.key]) ?? NaN])) as Targets;
+  const sum = macroCalories(values);
+  const changed = NUTRIENTS.some((n) => form[n.key] !== String(targets[n.key]));
+  return <form className={s.targets} onSubmit={(e) => { e.preventDefault(); void run(() => saveTargetsAction(values), "Targets saved"); }}>
+    <div className={s.macroRow}>
+      {NUTRIENTS.map((n) => <TextField key={n.key} label={`${n.label} target (${n.unit})`} inputMode="numeric" value={form[n.key]} disabled={busy} onChange={(e) => setForm({ ...form, [n.key]: e.target.value })} />)}
+    </div>
+    {Number.isFinite(sum) && <p className={s.meta}>These macros add up to {sum} kcal.</p>}
+    <div className={s.actions}>
+      <Button type="submit" variant="primary" disabled={busy || !changed}>Save targets</Button>
+      <Button disabled={busy || !(values.calories >= 800 && values.calories <= 10_000)} onClick={() => setForm(text({ calories: values.calories, ...suggestMacros(values.calories) }))}>Calculate macros for a cut</Button>
+    </div>
+    {error && <Alert>{error}</Alert>}
+  </form>;
+}
+
 function Food({ data }: { data: GymData }) {
   const { busy, error, run, setError } = useAction();
   const camera = useRef<HTMLInputElement>(null);
@@ -132,9 +189,9 @@ function Food({ data }: { data: GymData }) {
   const [note, setNote] = useState("");
   const [analysing, setAnalysing] = useState(false);
   const attempt = useRef(0); // a reset or newer estimate makes older responses stale
-  const [target, setTarget] = useState(String(data.target));
-  const total = data.food.reduce((t, f) => t + f.calories, 0);
-  const macros = (k: "protein" | "carbs" | "fat") => data.food.reduce((t, f) => t + (f[k] ?? 0), 0);
+  const sum = (k: keyof Targets) => data.food.reduce((t, f) => t + (f[k] ?? 0), 0);
+  const eaten: Targets = { calories: sum("calories"), protein: sum("protein"), carbs: sum("carbs"), fat: sum("fat") };
+  const partial = data.food.filter((f) => f.protein === null || f.carbs === null || f.fat === null).length;
   const blank = { description: "", calories: "", protein: "", carbs: "", fat: "" };
 
   async function analyse(url: string) {
@@ -161,9 +218,9 @@ function Food({ data }: { data: GymData }) {
     if (r) reset();
   }
 
-  return <Section id="gym-food" label={`Food · ${longDate(data.selected.date)}`} meta={`${total} / ${data.target} kcal`}>
-    <Progress value={Math.min(100, Math.round((total / data.target) * 100))} tone={total > data.target ? "approval" : undefined} label={`${total} of ${data.target} kcal`} />
-    <p className={s.meta}>Protein {macros("protein")} g · Carbs {macros("carbs")} g · Fat {macros("fat")} g · {Math.max(0, data.target - total)} kcal left</p>
+  return <Section id="gym-food" label={`Food · ${longDate(data.selected.date)}`} meta={`${eaten.calories} / ${data.targets.calories} kcal`}>
+    <Rings eaten={eaten} targets={data.targets} />
+    {partial > 0 && <p className={s.meta}>{partial} {partial === 1 ? "entry has" : "entries have"} missing macros, so those totals may be low.</p>}
     <div className={s.actions}>
       <input ref={camera} type="file" accept="image/*" capture="environment" hidden aria-hidden tabIndex={-1} onChange={(e) => void onPhoto(e.target.files?.[0])} />
       <Button variant="primary" icon="photo_camera" disabled={busy || analysing} onClick={() => camera.current?.click()}>{analysing ? "Estimating…" : "Snap food"}</Button>
@@ -192,10 +249,7 @@ function Food({ data }: { data: GymData }) {
       </li>)}
     </ul>
     {!data.food.length && <p className={s.meta}>Nothing logged for this day.</p>}
-    <form className={s.addRow} onSubmit={(e) => { e.preventDefault(); void run(() => saveTargetAction(Number(target)), "Target saved"); }}>
-      <TextField label="Daily calorie target" inputMode="numeric" value={target} disabled={busy} onChange={(e) => setTarget(e.target.value)} />
-      <Button type="submit" disabled={busy || target === String(data.target)}>Save target</Button>
-    </form>
+    <TargetForm key={JSON.stringify(data.targets)} targets={data.targets} />
   </Section>;
 }
 

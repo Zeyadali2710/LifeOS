@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { and, asc, eq, gt, inArray, like, sql } from "drizzle-orm";
 import { z } from "zod";
-import { addDays, defaultChecklist, PROGRAM, PROGRAM_DAYS, programDay, REST_NOTE, workoutTitle, type ChecklistItem, type ProgramDay } from "@/lib/gym";
+import { addDays, defaultChecklist, PROGRAM, PROGRAM_DAYS, programDay, REST_NOTE, suggestMacros, workoutTitle, type ChecklistItem, type Macros, type ProgramDay, type Targets } from "@/lib/gym";
 import { sydneyYmd } from "@/lib/project-rules";
 import type { CalendarDTO } from "@/lib/calendar-types";
 import { createEvent, deleteEvent } from "./calendar/events";
@@ -16,6 +16,7 @@ import { sydneyInstant } from "./time";
 export const START_KEY = "gym.program_start";
 export const TARGET_KEY = "gym.calorie_target";
 export const CALENDAR_KEY = "gym.calendar_id";
+export const MACROS_KEY = "gym.macro_targets";
 export const DEFAULT_TARGET = 2500;
 export const FOOD_MODEL = "claude-haiku-5-5";
 
@@ -25,7 +26,7 @@ export type GymData = {
   today: string;
   month: string; // YYYY-MM
   start: string | null;
-  target: number;
+  targets: Targets;
   days: GymDay[];
   selected: { date: string; program: ProgramDay | null; title: string; rest: string | null; items: ChecklistItem[]; notes: string; completed: boolean; saved: boolean };
   food: FoodEntry[];
@@ -42,9 +43,10 @@ export async function loadGym(h: DB, now: Date, opts: { month?: string; date?: s
   const today = sydneyYmd(now);
   const date = opts.date ?? today;
   const month = opts.month ?? date.slice(0, 7);
-  const [start, target, sessions, totals, food, session, calendars, defaultCalendar] = await Promise.all([
+  const [start, target, macros, sessions, totals, food, session, calendars, defaultCalendar] = await Promise.all([
     setting<string>(h, START_KEY),
     setting<number>(h, TARGET_KEY),
+    setting<Macros>(h, MACROS_KEY),
     h.select().from(gymSessions).where(like(gymSessions.date, `${month}-%`)),
     h.select({ date: foodEntries.date, kcal: sql<number>`sum(${foodEntries.calories})::int` }).from(foodEntries).where(like(foodEntries.date, `${month}-%`)).groupBy(foodEntries.date),
     h.select().from(foodEntries).where(eq(foodEntries.date, date)).orderBy(asc(foodEntries.createdAt)),
@@ -52,6 +54,7 @@ export async function loadGym(h: DB, now: Date, opts: { month?: string; date?: s
     writableCalendars(h),
     pickDefaultCalendar(h),
   ]);
+  const calories = target ?? DEFAULT_TARGET;
   const first = `${month}-01`;
   const count = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
   const days = Array.from({ length: count }, (_, i): GymDay => {
@@ -62,7 +65,7 @@ export async function loadGym(h: DB, now: Date, opts: { month?: string; date?: s
   const program = programDay(start, date);
   const row = session[0];
   return {
-    today, month, start, target: target ?? DEFAULT_TARGET, days, calendars, defaultCalendar,
+    today, month, start, targets: { calories, ...(macros ?? suggestMacros(calories)) }, days, calendars, defaultCalendar,
     selected: {
       date, program, title: program ? workoutTitle(program) : "No program day",
       rest: program?.split ? REST_NOTE[program.intensity] : null,

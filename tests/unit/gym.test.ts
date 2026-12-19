@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultChecklist, foodInput, PROGRAM, programDay } from "@/lib/gym";
+import { defaultChecklist, foodInput, macroCalories, PROGRAM, programDay, suggestMacros, targetsInput } from "@/lib/gym";
 
 describe("gym program", () => {
   it("maps dates onto the 84-day E A rest B C D rest pattern", () => {
@@ -20,6 +20,12 @@ describe("gym program", () => {
     expect(defaultChecklist({ day: 71, cycle: 6, intensity: "heavy", split: "A", round: 1 })[2]!.detail).toBe("3 × 4-6");
     expect(defaultChecklist(programDay("2026-12-21", "2026-12-23"))).toEqual([]);
     for (const split of Object.values(PROGRAM)) for (const rows of Object.values(split)) for (const [, , reps] of rows) expect(reps).toHaveLength(6);
+  });
+
+  it("splits a calorie target into macros that add back up to it", () => {
+    expect(suggestMacros(2200)).toEqual({ protein: 165, fat: 60, carbs: 250 });
+    for (const kcal of [800, 1850, 2200, 2550, 10_000]) expect(Math.abs(macroCalories(suggestMacros(kcal)) - kcal)).toBeLessThanOrEqual(2);
+    expect(targetsInput.safeParse({ calories: 10_000, ...suggestMacros(10_000) }).success).toBe(true);
   });
 
   it("only accepts small JPEG data URLs as photos", () => {
